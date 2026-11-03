@@ -81,9 +81,13 @@ class ResultBuilder:
         self.calculate_metrics(self.adatrack_df, os.path.join(output_root, 'ADATRACK'),
                                extra_sheets=self._tracking_sheets(self.adatrack_df))
         # Threshold analysis
-        ta = ThresholdAnalysis(self.cfg, self.CLASS_MAP)
-        sweeps = {'DETR': ta.sweep(self.df), 'ADATRACK': ta.sweep(self.adatrack_df)}
-        ta.export(sweeps, os.path.join(output_root, 'THRESHOLDS'))
+        # ta = ThresholdAnalysis(self.cfg, self.CLASS_MAP)
+        # sweeps = {'DETR': ta.sweep(self.df), 'ADATRACK': ta.sweep(self.adatrack_df)}
+        # grids = {'DETR': ta.sweep_grid(self.df), 'ADATRACK': ta.sweep_grid(self.adatrack_df)}
+        # ta.export(sweeps, os.path.join(output_root, 'THRESHOLDS'))
+        # ta.export_grid(grids, os.path.join(output_root, 'THRESHOLDS'))
+        self.df.to_pickle(os.path.join(output_root, 'paired_detr.pkl'))
+        self.adatrack_df.to_pickle(os.path.join(output_root, 'paired_adatrack.pkl'))
 
     def calculate_metrics(self, df: pd.DataFrame, output_dir: str, iou_threshold=None, extra_sheets=None):
         iou_threshold = self.cfg.iou_threshold if iou_threshold is None else iou_threshold

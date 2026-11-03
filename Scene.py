@@ -7,7 +7,8 @@ from config import Config
 from tools.functions import load_json
 from tools.CameraVisualizer import CameraVisualizer
 from tools.MapBEVVisualizer import MapBEVVisualizer
-from tools.ObjectsMatcher import ObjectsMatcher
+from tools.ObjectsMatcher import ObjectsMatcher, ObjectsMatcher2D, ObjectsMatcherBEV, ObjectsMatcherDist, \
+    ObjectsMatcherPerClass
 from Sensors.Sensors import LidarSensor, CameraSensor, RadarSensor
 from DataParsers.DetrDataParser import DetrDataParser
 from DataParsers.AdatrackDataParser import AdatrackDataParser
@@ -187,19 +188,60 @@ class Scene:
             mapped = self.labeling_data['Class'].map(self.class_map)
             self.labeling_data = self.labeling_data[mapped.isin(allowed)].reset_index(drop=True)
 
+    def _camera_entries(self):
+        if getattr(self, '_cam_entries', None) is None:
+            d = {}
+            for e in self.sample_data:
+                if e['is_key_frame'] and isinstance(self.sensors.get(e['calibrated_sensor_token']), CameraSensor):
+                    d.setdefault(e['sample_token'], []).append(e)
+            self._cam_entries = d
+        return self._cam_entries
+
+    def _frame_context(self, sample_token):
+        cameras, egos = [], []
+        for e in self._camera_entries().get(sample_token, []):
+            cameras.append(self.sensors[e['calibrated_sensor_token']])
+            egos.append(self.ego_pose[e['ego_pose_token']])
+        return {'cameras': cameras, 'egos': egos}
+
     # Data evaluation
-    def build_pairs(self, detections: pd.DataFrame) -> pd.DataFrame:
-        matcher = ObjectsMatcher(self.cfg)
-        tokens = detections['Sample token'].unique()
+    def _candidates_for(self, detections):
+        cfg = self.cfg
+        matcher = ObjectsMatcherPerClass(cfg)
+        tokens = list(detections['Sample token'].unique())
 
         sys_samples = {t: detections[detections['Sample token'] == t].reset_index(drop=True)
                        for t in tokens}
         ref_samples = {t: self.labeling_data[self.labeling_data['Sample token'] == t].reset_index(drop=True)
                        for t in tokens}
 
-        results = Parallel(n_jobs=self.cfg.n_jobs)(
-            delayed(matcher.match)(sys_samples[t], ref_samples[t]) for t in tokens
-        )
+        needs_ctx = '2d' in {*cfg.class_matching.values(), cfg.matching}
+        ctx = {t: self._frame_context(t) for t in tokens} if needs_ctx else {}
+
+        cands = Parallel(n_jobs=cfg.n_jobs)(
+            delayed(matcher.candidates)(sys_samples[t], ref_samples[t], **ctx.get(t, {}))
+            for t in tokens)
+        return matcher, tokens, sys_samples, ref_samples, cands
+
+    def frames_for_sweep(self, detections):
+        """Lekkie dane do dokładnego sweepa progów (bez DataFrame'ów)."""
+        matcher, tokens, sys_samples, ref_samples, cands = self._candidates_for(detections)
+        return [{'scene': self.scene_name,
+                 'prob': sys_samples[t]['Probability'].to_numpy(float),
+                 'sys_cls': sys_samples[t]['Class'].to_numpy(),
+                 'ref_cls': ref_samples[t]['Class'].map(self.class_map).to_numpy(),
+                 'cands': c} for t, c in zip(tokens, cands)]
+
+    def build_pairs(self, detections: pd.DataFrame) -> pd.DataFrame:
+        matcher, tokens, sys_samples, ref_samples, cands = self._candidates_for(detections)
+
+        results = []
+        for t, c in zip(tokens, cands):
+            ns, nr = len(sys_samples[t]), len(ref_samples[t])
+            pairs = matcher.greedy(c, sys_samples[t]['Probability'].to_numpy(float), nr=nr)
+            ms, mr = {p[0] for p in pairs}, {p[1] for p in pairs}
+            results.append((pairs, [s for s in range(ns) if s not in ms],
+                            [r for r in range(nr) if r not in mr]))
 
         def track_id(row):
             return row['TrackID'] if 'TrackID' in row.index else None

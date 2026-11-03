@@ -9,7 +9,7 @@ from tools.NuScenesVisualizer import NuscCameraVisualizer
 class Config:
     # path: str = r"D:\Programiki do nauki i inne\Szkolne\Studia\Projekt inzynierski\Logi NuScenes"
     path: str = r"E:\scenes\val_scenes"
-    output_dir: str = ''
+    output_dir: str = r"E:\run_final_2"
     selected_scenes: tuple | None = None
 
     # (distance filter [m], heading filter)
@@ -66,7 +66,32 @@ class Config:
         'traffic_cone': False,         # Not returned by ADATrack
     })
 
-    sweep_thresholds: tuple = field(default_factory=lambda: tuple(round(x, 2) for x in np.arange(0.05, 1.0, 0.05)))
+    sweep_thresholds: tuple = field(default_factory=lambda: tuple(round(x, 2) for x in np.arange(0, 1.0001, 0.05)))
+
+    class_groups: dict = field(default_factory=lambda: {
+        'VEHICLES': ('car', 'truck', 'bus', 'trailer', 'construction_vehicle'),
+        'VRU': ('pedestrian', 'bicycle', 'motorcycle'),
+    })
+
+    matching: str = '3d'  # '3d' | '2d' | 'bev' | 'dist'
+    class_matching: dict = field(default_factory=lambda: {
+        'car': '3d',
+        'truck': '3d',
+        'bus': '3d',
+        'trailer': '3d',
+        'construction_vehicle': '3d',
+        'barrier': '3d',
+        'bicycle': 'dist',
+        'motorcycle': 'dist',
+        'pedestrian': 'dist',
+        'traffic_cone': '3d',
+    })
+    dist_threshold: float = 1.5
+    dist_order: str = 'distance'
+    dist_same_class: bool = False
+    image_size: tuple = (1600, 900)
+    clip_to_image: bool = False  # False = all shape
+    match_order: str = 'iou'
 
     def __post_init__(self):
         if not self.output_dir:

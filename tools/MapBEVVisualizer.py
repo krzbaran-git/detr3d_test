@@ -79,7 +79,7 @@ class MapBEVVisualizer:
 
         length = 8.0 / self.resolution
         fx = px + length * np.cos(yaw)
-        fy = py - length * np.sin(yaw)   # oś Y obrazu odwrócona
+        fy = py - length * np.sin(yaw)
         ax.annotate('', xy=(fx, fy), xytext=(px, py),
                     arrowprops=dict(arrowstyle='->', color='deepskyblue', lw=2), zorder=5)
 
